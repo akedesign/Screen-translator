@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HUD Game Translator</title>
+    
+    <!-- Fonts for Sci-Fi Look -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS with Custom Config -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        hud: {
+                            bg: '#050505',
+                            panel: '#0a0a0a',
+                            green: '#ccff00',
+                            greenDim: '#2a3300',
+                            gray: '#1a1a1a',
+                            text: '#8a8a8a',
+                            white: '#e0e0e0'
+                        }
+                    },
+                    fontFamily: {
+                        mono: ['"Share Tech Mono"', '"Chakra Petch"', 'monospace'],
+                        sans: ['"Chakra Petch"', '"Rajdhani"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        body {
+            background-color: #050505;
+            color: #e0e0e0;
+            background-image: 
+                linear-gradient(rgba(204, 255, 0, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(204, 255, 0, 0.03) 1px, transparent 1px);
+            background-size: 30px 30px;
+            background-position: center center;
+        }
+
+        .hud-bracket {
+            position: relative;
+            border: 1px solid #1a1a1a;
+            background: rgba(10, 10, 10, 0.8);
+        }
+        .hud-bracket::before, .hud-bracket::after {
+            content: ''; position: absolute; width: 12px; height: 12px;
+            border: 2px solid #ccff00;
+            pointer-events: none;
+        }
+        .hud-bracket::before { top: -1px; left: -1px; border-right: none; border-bottom: none; }
+        .hud-bracket::after { bottom: -1px; right: -1px; border-left: none; border-top: none; }
+
+        .btn-tech {
+            background: transparent;
+            color: #ccff00;
+            border: 1px solid #ccff00;
+            transition: all 0.2s;
+            position: relative;
+            overflow: hidden;
+            letter-spacing: 1px;
+        }
+        .btn-tech::before {
+            content: ''; position: absolute; top: 0; left: -100%; width: 100%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(204, 255, 0, 0.2), transparent);
+            transition: all 0.4s;
+        }
+        .btn-tech:hover:not(:disabled) {
+            background: rgba(204, 255, 0, 0.1);
+            box-shadow: 0 0 15px rgba(204, 255, 0, 0.3) inset;
+        }
+        .btn-tech:hover:not(:disabled)::before { left: 100%; }
+        .btn-tech:active:not(:disabled) { background: #ccff00; color: #000; }
+        .btn-tech:disabled { border-color: #333; color: #555; cursor: not-allowed; }
+        .btn-tech-primary { background: rgba(204, 255, 0, 0.1); border-width: 2px; }
+        .btn-tech-primary:hover:not(:disabled) { background: #ccff00; color: #000; box-shadow: 0 0 20px rgba(204, 255, 0, 0.5); }
+        .btn-tech-save { border-color: #00f0ff; color: #00f0ff; }
+        .btn-tech-save:hover:not(:disabled) { background: rgba(0, 240, 255, 0.1); box-shadow: 0 0 15px rgba(0, 240, 255, 0.3) inset; }
+        .btn-tech-save:active:not(:disabled) { background: #00f0ff; color: #000; }
+
+        /* Danger/Reset Button */
+        .btn-tech-danger { border-color: #ff3333; color: #ff3333; }
+        .btn-tech-danger:hover:not(:disabled) { background: rgba(255, 51, 51, 0.1); box-shadow: 0 0 15px rgba(255, 51, 51, 0.3) inset; }
+        .btn-tech-danger:active:not(:disabled) { background: #ff3333; color: #000; }
+
+        .translation-box {
+            position: absolute;
+            background-color: rgba(5, 5, 5, 0.9);
+            border-left: 3px solid #ccff00;
+            border-right: 1px solid #333;
+            border-top: 1px solid #333;
+            border-bottom: 1px solid #333;
+            color: #ccff00;
+            padding: 4px 8px;
+            font-size: 0.95rem;
+            z-index: 50;
+            pointer-events: auto; 
+            cursor: move; 
+            user-select: none; 
+            backdrop-filter: blur(2px);
+            white-space: pre-wrap;
+            max-width: 250px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.8);
+            text-shadow: 0 0 4px rgba(204, 255, 0, 0.5);
+            animation: glitch-in 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+        }
+        
+        .translation-box .close-btn {
+            pointer-events: auto;
+            color: #fff;
+            background: #ccff00;
+            color: #000;
+            border: none;
+            cursor: pointer;
+        }
+
+        @keyframes glitch-in {
+            0% { opacity: 0; transform: scaleY(0.1); }
+            50% { opacity: 1; transform: scaleY(1.2); }
+            100% { opacity: 1; transform: scaleY(1); }
+        }
+
+        .scanline-effect {
+            position: absolute; top: 0; left: 0; right: 0; height: 2px;
+            background: #ccff00; box-shadow: 0 0 15px 2px #ccff00;
+            animation: scanMove 2s linear infinite; z-index: 45; opacity: 0.7;
+        }
+        @keyframes scanMove {
+            0% { top: 0%; opacity: 0; }
+            10% { opacity: 0.8; }
+            90% { opacity: 0.8; }
+            100% { top: 100%; opacity: 0; }
+        }
+
+        .hud-progress { display: flex; gap: 2px; }
+        .hud-progress-tick { width: 4px; height: 12px; background: #333; }
+        .hud-progress-tick.active { background: #ccff00; }
+        
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0a0a0a; border-left: 1px solid #1a1a1a; }
+        ::-webkit-scrollbar-thumb { background: #333; }
+        ::-webkit-scrollbar-thumb:hover { background: #ccff00; }
+
+        .text-glow { text-shadow: 0 0 8px rgba(204, 255, 0, 0.6); }
+    </style>
+</head>
+<body class="font-sans min-h-screen flex flex-col overflow-x-hidden">
+
+    <header class="border-b border-hud-gray p-4 flex flex-col md:flex-row items-center justify-between relative z-10">
+        <div class="flex items-start gap-6 w-full md:w-auto">
+            <div class="flex flex-col gap-1 font-mono text-xs text-hud-text">
+                <div class="flex items-center gap-2">
+                    <span class="text-hud-green text-xl">[ 66 ]</span>
+                    <div class="hud-progress">
+                        <div class="hud-progress-tick active"></div><div class="hud-progress-tick active"></div><div class="hud-progress-tick active"></div><div class="hud-progress-tick active"></div><div class="hud-progress-tick active"></div><div class="hud-progress-tick active"></div><div class="hud-progress-tick active"></div><div class="hud-progress-tick active"></div><div class="hud-progress-tick active"></div><div class="hud-progress-tick"></div><div class="hud-progress-tick"></div><div class="hud-progress-tick"></div><div class="hud-progress-tick"></div><div class="hud-progress-tick"></div><div class="hud-progress-tick"></div>
+                    </div>
+                </div>
+                <div class="pl-2 uppercase">PWB / LINK_RSD</div>
+            </div>
+        </div>
+
+        <div class="text-center my-4 md:my-0 flex flex-col items-center">
+            <div class="bg-hud-green text-black px-4 py-1 font-bold tracking-widest text-sm mb-1 inline-block">
+                ระบบ: ตัวแปลภาษาหน้าจอ
+            </div>
+            <div class="font-mono text-[10px] text-hud-text flex gap-4 tracking-widest uppercase">
+                <span>รหัสอ้างอิง: ข้อมูลหลัก</span>
+                <span class="text-hud-green">ROOT</span>
+            </div>
+        </div>
+
+        <div class="text-right font-mono text-xs w-full md:w-auto mt-4 md:mt-0 flex flex-col items-end">
+            <div class="flex items-center gap-2 mb-1">
+                <span class="text-hud-text uppercase">ระบบเซ็นเซอร์ OCR</span>
+                <div id="ocr-status-indicator" class="w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
+            </div>
+            <div id="ocr-status" class="text-hud-text tracking-wider uppercase">กำลังเตรียมการ...</div>
+        </div>
+    </header>
+
+    <main class="flex-1 flex flex-col md:flex-row p-4 gap-4 max-w-[1600px] mx-auto w-full relative z-10">
+        
+        <aside class="w-full md:w-[320px] flex flex-col gap-4">
+            
+            <div class="hud-bracket p-4">
+                <div class="flex items-center justify-between mb-4 border-b border-hud-gray pb-2">
+                    <span class="font-mono text-hud-green text-sm tracking-widest uppercase text-glow">แผงควบคุมหลัก</span>
+                    <span class="text-[10px] text-hud-text font-mono uppercase">PRIORITY P-3</span>
+                </div>
+                
+                <div class="space-y-4 font-mono text-sm">
+                    <div>
+                        <div class="flex justify-between text-[10px] text-hud-text mb-1 uppercase">
+                            <span>โหมด: รับภาพสด</span>
+                            <span>IDLE/PREF</span>
+                        </div>
+                        <button id="btn-share" class="btn-tech w-full py-2 flex items-center justify-center gap-2 font-semibold text-[15px]">
+                            <i data-lucide="monitor" class="w-4 h-4"></i>
+                            [ เชื่อมต่อสัญญาณภาพหน้าจอ ]
+                        </button>
+                    </div>
+
+                    <div class="relative pt-4">
+                        <div class="absolute top-2 left-0 w-full h-[1px] bg-hud-gray"></div>
+                        <div class="absolute top-[3px] left-1/2 transform -translate-x-1/2 bg-hud-panel px-2 text-[10px] text-hud-text uppercase">หรือ</div>
+                        
+                        <div class="flex justify-between text-[10px] text-hud-text mb-1 mt-2 uppercase">
+                            <span>โหมด: ภาพนิ่ง</span>
+                            <span>SEC F-PLN</span>
+                        </div>
+                        <input type="file" id="file-upload" accept="image/*" class="hidden">
+                        <button id="btn-upload" class="btn-tech w-full py-2 flex items-center justify-center gap-2 text-hud-text border-hud-gray hover:text-white hover:border-white font-semibold text-[15px]">
+                            <i data-lucide="upload" class="w-4 h-4"></i>
+                            [ อัปโหลดภาพสกรีนช็อต ]
+                        </button>
+                    </div>
+
+                    <div class="pt-4 border-t border-hud-gray mt-4">
+                        <div class="flex justify-between text-[10px] text-hud-green mb-1 text-glow uppercase">
+                            <span>คำสั่ง: วิเคราะห์ข้อความ</span>
+                            <span>EXEC</span>
+                        </div>
+                        <button id="btn-translate" disabled class="btn-tech btn-tech-primary w-full py-3 flex items-center justify-center gap-2 font-bold text-lg">
+                            <i data-lucide="scan-line" class="w-5 h-5"></i>
+                            [ สั่งการสแกนและแปลผล ]
+                        </button>
+                    </div>
+
+                    <!-- New Save Button Area -->
+                    <div class="pt-2 border-t border-hud-gray mt-4">
+                        <div class="flex justify-between text-[10px] text-[#00f0ff] mb-1 uppercase">
+                            <span>คำสั่ง: บันทึกข้อมูล</span>
+                            <span>MEM-SAVE</span>
+                        </div>
+                        <button id="btn-save" disabled class="btn-tech btn-tech-save w-full py-2 flex items-center justify-center gap-2 font-bold text-sm">
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                            [ บันทึกภาพลงเครื่อง ]
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="hud-bracket flex-1 p-4 flex flex-col min-h-[150px]">
+                <div class="flex items-center justify-between mb-2 border-b border-hud-gray pb-2">
+                    <span class="font-mono text-white text-sm tracking-widest uppercase text-glow">บันทึกระบบ</span>
+                    <span class="text-[10px] text-hud-text font-mono uppercase">TRACKING DATA</span>
+                </div>
+                <div id="log-container" class="flex-1 overflow-y-auto text-[11px] text-hud-text font-mono space-y-1">
+                    <div class="text-hud-green">> เริ่มต้นโปรโตคอลการแปลภาษา...</div>
+                </div>
+            </div>
+
+            <!-- New Reset Button Area at Bottom Left -->
+            <button id="btn-reset" class="btn-tech btn-tech-danger w-full py-2 flex items-center justify-center gap-2 font-bold text-sm tracking-widest mt-auto">
+                <i data-lucide="power" class="w-4 h-4"></i>
+                [ รีเซ็ตระบบทั้งหมด ]
+            </button>
+        </aside>
+
+        <section class="flex-1 hud-bracket p-1 bg-black relative flex flex-col min-h-[500px]">
+            <div class="h-6 bg-hud-gray flex items-center justify-between px-2 font-mono text-[10px] text-hud-text absolute top-0 left-0 w-full z-20 opacity-50 pointer-events-none uppercase">
+                <span>สัญญาณ: ว่างเปล่า</span>
+                <span id="viewport-resolution">ความละเอียด: NULL</span>
+            </div>
+
+            <div class="relative w-full h-full flex items-center justify-center overflow-hidden mt-6 bg-[#020202]">
+                <div id="placeholder" class="text-center font-mono text-hud-text flex flex-col items-center gap-2">
+                    <i data-lucide="focus" class="w-12 h-12 text-hud-gray animate-spin-slow" style="animation-duration: 8s;"></i>
+                    <p class="tracking-widest text-sm mt-2 text-glow uppercase">[ กำลังรอรับข้อมูลภาพ ]</p>
+                </div>
+
+                <div id="video-wrapper" class="relative w-full hidden mx-auto" style="max-height: calc(100vh - 200px);">
+                    <video id="game-video" autoplay muted class="w-full h-full object-contain"></video>
+                    <img id="game-image" class="w-full h-full object-contain hidden" alt="Game Capture">
+                    
+                    <div id="overlays-container" class="absolute inset-0 pointer-events-none font-sans font-semibold tracking-wide"></div>
+                    
+                    <div id="scanning-effect" class="absolute inset-0 hidden pointer-events-none z-40 bg-[rgba(204,255,0,0.05)]">
+                        <div class="scanline-effect"></div>
+                        <div class="absolute inset-0 flex items-center justify-center">
+                            <div class="bg-black/80 border border-hud-green px-6 py-2 text-hud-green font-mono tracking-widest text-lg flex items-center gap-3">
+                                <i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i>
+                                กำลังประมวลผลข้อมูลภาพ...
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="absolute bottom-0 left-0 w-full flex text-[8px] font-mono pointer-events-none uppercase">
+                <div class="bg-hud-green text-black px-2 py-0.5">TRACKING DATA</div>
+                <div class="bg-hud-greenDim text-hud-text px-2 py-0.5 flex-1">LOW HT.32</div>
+                <div class="bg-white text-black px-2 py-0.5 w-1/3">LINK H.32</div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        lucide.createIcons();
+
+        const btnShare = document.getElementById('btn-share');
+        const btnUpload = document.getElementById('btn-upload');
+        const fileUpload = document.getElementById('file-upload');
+        const btnTranslate = document.getElementById('btn-translate');
+        const btnSave = document.getElementById('btn-save'); // New Button
+        const btnReset = document.getElementById('btn-reset'); // Reset Button
+        
+        const video = document.getElementById('game-video');
+        const gameImage = document.getElementById('game-image');
+        const videoWrapper = document.getElementById('video-wrapper');
+        const placeholder = document.getElementById('placeholder');
+        const overlaysContainer = document.getElementById('overlays-container');
+        const scanningEffect = document.getElementById('scanning-effect');
+        
+        const ocrStatus = document.getElementById('ocr-status');
+        const ocrIndicator = document.getElementById('ocr-status-indicator');
+        const logContainer = document.getElementById('log-container');
+        const viewportRes = document.getElementById('viewport-resolution');
+
+        let worker = null; 
+        let stream = null;
+        let isReady = false;
+        let useImageFallback = false;
+
+        const apiKey = ""; 
+
+        function addLog(msg, type = 'info') {
+            const el = document.createElement('div');
+            const time = new Date().toLocaleTimeString('th-TH', { hour12: false, hour: "numeric", minute: "numeric", second: "numeric" });
+            
+            let colorClass = 'text-hud-text';
+            if(type === 'success') colorClass = 'text-hud-green';
+            if(type === 'error') colorClass = 'text-red-400';
+            if(type === 'warn') colorClass = 'text-yellow-400';
+
+            el.innerHTML = `<span class="opacity-50">[${time}]</span> <span class="${colorClass}">${msg}</span>`;
+            logContainer.appendChild(el);
+            logContainer.scrollTop = logContainer.scrollHeight;
+        }
+
+        async function initOCR() {
+            try {
+                addLog('กำลังโหลดแกนประมวลผล TESSERACT...');
+                worker = await Tesseract.createWorker('eng');
+                
+                ocrStatus.textContent = 'ออนไลน์ (ONLINE)';
+                ocrStatus.classList.add('text-hud-green');
+                ocrIndicator.classList.remove('bg-red-500', 'animate-pulse');
+                ocrIndicator.classList.add('bg-hud-green');
+                
+                addLog('ระบบเซ็นเซอร์ OCR: พร้อมใช้งาน', 'success');
+                isReady = true;
+                if (stream || useImageFallback) enableTranslateButton();
+            } catch (err) {
+                ocrStatus.textContent = 'ขัดข้อง (ERROR)';
+                ocrIndicator.classList.add('bg-red-500');
+                addLog('SYS.ERR: ' + err.message, 'error');
+            }
+        }
+
+        btnShare.addEventListener('click', async () => {
+            try {
+                addLog('ร้องขออนุญาตเชื่อมต่อภาพหน้าจอ...');
+                stream = await navigator.mediaDevices.getDisplayMedia({
+                    video: { cursor: "never" },
+                    audio: false
+                });
+                
+                video.srcObject = stream;
+                
+                video.onloadedmetadata = () => {
+                    useImageFallback = false;
+                    gameImage.classList.add('hidden');
+                    video.classList.remove('hidden');
+                    
+                    placeholder.classList.add('hidden');
+                    videoWrapper.classList.remove('hidden');
+                    
+                    const ratio = video.videoWidth / video.videoHeight;
+                    videoWrapper.style.aspectRatio = ratio;
+                    viewportRes.textContent = `ความละเอียด: ${video.videoWidth}x${video.videoHeight}`;
+                    
+                    addLog(`รับสัญญาณภาพสำเร็จ [${video.videoWidth}x${video.videoHeight}]`, 'success');
+                    
+                    btnShare.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i> [ กำลังสตรีมภาพ ]`;
+                    btnShare.classList.add('text-hud-green', 'border-hud-green');
+                    lucide.createIcons();
+
+                    overlaysContainer.innerHTML = '';
+                    btnSave.disabled = true; // Disable save on new media
+                    if (isReady) enableTranslateButton();
+                };
+
+                stream.getVideoTracks()[0].onended = () => {
+                    addLog('สัญญาณภาพถูกตัดขาด', 'warn');
+                    videoWrapper.classList.add('hidden');
+                    placeholder.classList.remove('hidden');
+                    disableTranslateButton();
+                    btnSave.disabled = true;
+                    stream = null;
+                    btnShare.innerHTML = `<i data-lucide="monitor" class="w-4 h-4"></i> [ เชื่อมต่อสัญญาณภาพหน้าจอ ]`;
+                    btnShare.classList.remove('text-hud-green', 'border-hud-green');
+                    viewportRes.textContent = `ความละเอียด: NULL`;
+                    lucide.createIcons();
+                };
+
+            } catch (err) {
+                addLog('การเชื่อมต่อถูกปฏิเสธ หรือมีข้อจำกัดเบราว์เซอร์ ลองใช้อัปโหลดภาพแทน', 'error');
+            }
+        });
+
+        btnUpload.addEventListener('click', () => fileUpload.click());
+        fileUpload.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            addLog('กำลังถอดรหัสไฟล์ภาพ...');
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                useImageFallback = true;
+                video.classList.add('hidden');
+                gameImage.classList.remove('hidden');
+                gameImage.src = event.target.result;
+
+                gameImage.onload = () => {
+                    placeholder.classList.add('hidden');
+                    videoWrapper.classList.remove('hidden');
+                    
+                    const ratio = gameImage.naturalWidth / gameImage.naturalHeight;
+                    videoWrapper.style.aspectRatio = ratio;
+                    viewportRes.textContent = `ความละเอียด: ${gameImage.naturalWidth}x${gameImage.naturalHeight}`;
+                    
+                    addLog(`โหลดภาพสำเร็จ [${gameImage.naturalWidth}x${gameImage.naturalHeight}]`, 'success');
+                    overlaysContainer.innerHTML = '';
+                    btnSave.disabled = true; // Disable save on new media
+                    if (isReady) enableTranslateButton();
+                };
+            };
+            reader.readAsDataURL(file);
+        });
+
+        function enableTranslateButton() { btnTranslate.disabled = false; }
+        function disableTranslateButton() { btnTranslate.disabled = true; }
+
+        btnTranslate.addEventListener('click', async () => {
+            if (!worker || (!stream && !useImageFallback)) return;
+
+            disableTranslateButton();
+            btnSave.disabled = true; // Disable save while translating
+            overlaysContainer.innerHTML = ''; 
+            scanningEffect.classList.remove('hidden');
+            addLog('เริ่มกระบวนการสแกนพื้นที่...');
+
+            try {
+                const canvas = document.createElement('canvas');
+                let sourceWidth, sourceHeight;
+
+                if (useImageFallback) {
+                    canvas.width = gameImage.naturalWidth;
+                    canvas.height = gameImage.naturalHeight;
+                    sourceWidth = canvas.width;
+                    sourceHeight = canvas.height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(gameImage, 0, 0, canvas.width, canvas.height);
+                } else {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    sourceWidth = canvas.width;
+                    sourceHeight = canvas.height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                }
+
+                addLog('กำลังเดินเครื่องระบบค้นหารูปแบบข้อความ...');
+                const { data: { lines } } = await worker.recognize(canvas);
+                
+                const validLines = lines.filter(l => l.text.trim().length > 2 && l.confidence > 45);
+                addLog(`ล็อกเป้าหมายสำเร็จ: ${validLines.length} จุด`, 'success');
+
+                if (validLines.length === 0) {
+                    addLog('ตรวจไม่พบข้อความเป้าหมาย', 'warn');
+                } else {
+                    for (const line of validLines) {
+                        createAndTranslateOverlay(line, sourceWidth, sourceHeight);
+                    }
+                    // Enable save button after translation
+                    btnSave.disabled = false;
+                }
+            } catch (err) {
+                addLog('การสแกนล้มเหลว: ' + err.message, 'error');
+            } finally {
+                scanningEffect.classList.add('hidden');
+                enableTranslateButton();
+            }
+        });
+
+        function makeDraggable(el) {
+            let startX, startY, initialLeft, initialTop;
+
+            el.addEventListener('mousedown', (e) => {
+                if (e.target.closest('.close-btn')) return;
+
+                initialLeft = el.offsetLeft;
+                initialTop = el.offsetTop;
+                startX = e.clientX;
+                startY = e.clientY;
+
+                el.style.zIndex = 60;
+                el.style.boxShadow = "0 0 15px rgba(204, 255, 0, 0.8)";
+
+                const onMouseMove = (moveEvent) => {
+                    const dx = moveEvent.clientX - startX;
+                    const dy = moveEvent.clientY - startY;
+                    el.style.left = `${initialLeft + dx}px`;
+                    el.style.top = `${initialTop + dy}px`;
+                };
+
+                const onMouseUp = () => {
+                    el.style.zIndex = 50;
+                    el.style.boxShadow = "0 0 10px rgba(0,0,0,0.8)";
+                    document.removeEventListener('mousemove', onMouseMove);
+                    document.removeEventListener('mouseup', onMouseUp);
+                };
+
+                document.addEventListener('mousemove', onMouseMove);
+                document.addEventListener('mouseup', onMouseUp);
+            });
+        }
+
+        async function createAndTranslateOverlay(line, sourceWidth, sourceHeight) {
+            const textToTranslate = line.text.trim().replace(/\n/g, ' ');
+
+            const leftPerc = (line.bbox.x0 / sourceWidth) * 100;
+            const topPerc = (line.bbox.y0 / sourceHeight) * 100;
+            
+            const box = document.createElement('div');
+            box.className = 'translation-box flex items-center justify-between gap-3';
+            box.style.left = `${leftPerc}%`;
+            box.style.top = `${topPerc}%`;
+            
+            box.innerHTML = `<span class="animate-pulse">_กำลังแปล...</span>`;
+            overlaysContainer.appendChild(box);
+
+            makeDraggable(box);
+
+            const translatedText = await translateWithGemini(textToTranslate);
+
+            box.innerHTML = `
+                <span class="translated-text">${translatedText}</span>
+                <button class="close-btn text-[10px] px-1 ml-2 font-bold hover:bg-white transition-colors" onclick="this.parentElement.remove()">X</button>
+            `;
+            addLog(`TRNS: [${textToTranslate.substring(0, 10)}...] -> ${translatedText}`);
+        }
+
+        // --- NEW: Save Image Functionality ---
+        btnSave.addEventListener('click', () => {
+            if (!useImageFallback && !stream) return;
+            
+            addLog('กำลังสร้างไฟล์รูปภาพหน้าจอ...', 'info');
+
+            const canvas = document.createElement('canvas');
+            let media = useImageFallback ? gameImage : video;
+            let width = useImageFallback ? gameImage.naturalWidth : video.videoWidth;
+            let height = useImageFallback ? gameImage.naturalHeight : video.videoHeight;
+
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+
+            // 1. Draw Original Video/Image
+            ctx.drawImage(media, 0, 0, width, height);
+
+            // 2. Draw the Overlay Boxes on top
+            const containerWidth = overlaysContainer.offsetWidth;
+            const containerHeight = overlaysContainer.offsetHeight;
+            const boxes = overlaysContainer.querySelectorAll('.translation-box');
+
+            boxes.forEach(box => {
+                // Get display coordinates
+                const displayX = box.offsetLeft;
+                const displayY = box.offsetTop;
+
+                // Scale to original media resolution
+                const scaleX = width / containerWidth;
+                const scaleY = height / containerHeight;
+                const x = displayX * scaleX;
+                const y = displayY * scaleY;
+
+                const textSpan = box.querySelector('.translated-text');
+                if (!textSpan) return;
+                const text = textSpan.innerText;
+
+                // Dynamically adjust font size based on image resolution
+                const fontSize = Math.max(16, Math.floor(width * 0.018)); 
+                ctx.font = `600 ${fontSize}px "Chakra Petch", sans-serif`;
+
+                const textMetrics = ctx.measureText(text);
+                const textWidth = textMetrics.width;
+                const paddingX = fontSize * 0.6;
+                const paddingY = fontSize * 0.4;
+                const boxWidth = textWidth + (paddingX * 2);
+                const boxHeight = fontSize + (paddingY * 2);
+
+                // Draw Box Background
+                ctx.fillStyle = 'rgba(5, 5, 5, 0.9)';
+                ctx.fillRect(x, y, boxWidth, boxHeight);
+
+                // Draw Left Green Border
+                ctx.strokeStyle = '#ccff00';
+                ctx.lineWidth = Math.max(2, Math.floor(width * 0.003));
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineTo(x, y + boxHeight);
+                ctx.stroke();
+
+                // Draw Text
+                ctx.fillStyle = '#ccff00';
+                ctx.textBaseline = 'top';
+                ctx.shadowColor = 'rgba(204, 255, 0, 0.5)';
+                ctx.shadowBlur = 4;
+                ctx.fillText(text, x + paddingX, y + paddingY);
+                ctx.shadowBlur = 0; // reset
+            });
+
+            // 3. Download the generated canvas
+            const link = document.createElement('a');
+            link.download = `HUD_TRANSLATE_${new Date().getTime()}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            
+            addLog('บันทึกภาพหน้าจอลงเครื่องเรียบร้อยแล้ว!', 'success');
+        });
+
+        // --- NEW: Reset Functionality ---
+        btnReset.addEventListener('click', () => {
+            addLog('สั่งการรีเซ็ตระบบทั้งหมด...', 'warn');
+            
+            // 1. Clear Overlays
+            overlaysContainer.innerHTML = '';
+            
+            // 2. Stop Stream if active
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+            
+            // 3. Reset UI Elements
+            video.classList.add('hidden');
+            gameImage.classList.add('hidden');
+            videoWrapper.classList.add('hidden');
+            placeholder.classList.remove('hidden');
+            
+            // 4. Reset Variables & Inputs
+            useImageFallback = false;
+            fileUpload.value = '';
+            
+            // 5. Reset Buttons & Text
+            disableTranslateButton();
+            btnSave.disabled = true;
+            btnShare.innerHTML = `<i data-lucide="monitor" class="w-4 h-4"></i> [ เชื่อมต่อสัญญาณภาพหน้าจอ ]`;
+            btnShare.classList.remove('text-hud-green', 'border-hud-green');
+            viewportRes.textContent = `ความละเอียด: NULL`;
+            
+            lucide.createIcons();
+            addLog('ระบบถูกรีเซ็ตกลับสู่สถานะเริ่มต้น', 'info');
+        });
+
+        async function fetchWithRetry(url, options, retries = 3) {
+            const delays = [1000, 2000, 4000];
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    return await response.json();
+                } catch (e) {
+                    if (i === retries - 1) throw e;
+                    await new Promise(res => setTimeout(res, delays[i]));
+                }
+            }
+        }
+
+        async function translateWithGemini(englishText) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const prompt = `
+                คุณคือระบบ AI แปลภาษาในหน้าจอแบบย่อ (HUD)
+                จงแปล: "${englishText}"
+                - แปลเป็นไทยให้กระชับที่สุด สั้นที่สุด (1-3 คำถ้าเป็นไปได้)
+                - เข้ากับบริบทเกม/โปรแกรม
+                - ตอบเฉพาะคำแปลภาษาไทย ห้ามอธิบาย
+            `;
+            const payload = { contents: [{ parts: [{ text: prompt }] }] };
+
+            try {
+                const data = await fetchWithRetry(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (data?.candidates?.[0]?.content?.parts?.[0]?.text) {
+                    return data.candidates[0].content.parts[0].text.trim();
+                }
+                return "[ ขัดข้อง ]";
+            } catch (error) {
+                return "[ ขัดข้อง ]";
+            }
+        }
+
+        window.onload = initOCR;
+    </script>
+</body>
+</html>
